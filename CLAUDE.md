@@ -1,0 +1,18 @@
+# Musubi
+
+AI design agent for KiCad (see README.md). Python 3.11+ (KiCad 10 bundles 3.11).
+
+- Run tests: `.venv/Scripts/python -m pytest -q` (KiCad 10 is installed at
+  `C:\Program Files\KiCad\10.0`; the first library index build takes about a minute
+  and is cached in `%LOCALAPPDATA%\musubi`).
+- Every design change goes through `musubi.design.session.Session.submit` as a
+  command (`musubi.design.commands`). Never write `design.json` from a tool directly.
+- New MCP tools go in `musubi/agent/mcp.py`. Wrap them with `@guarded` so a
+  `MusubiError` reaches the agent as `{code, message, details}`. When a feature changes
+  what an agent does, add or update a skill in `musubi/agent/skills/` (tests check that
+  the skills only name real tools).
+- KiCad files are written in the KiCad 9 format (sch 20250114, pcb 20241229); KiCad 10
+  upgrades them on load. Boards are re-saved through pcbnew
+  (`kicad/pcbnew_tasks.py`, run in KiCad's own Python), which also validates them.
+- `pcbnew_tasks.py` must stay standalone: it imports nothing from musubi.
+- The mcp package is 2.x: `from mcp.server.mcpserver import MCPServer`.

@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+*.egg-info/
+
+# KiCad scratch files
+*.kicad_prl
+*-backups/
+fp-info-cache
+_autosave-*
+*.lck

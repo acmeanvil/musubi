@@ -1,0 +1,28 @@
+{
+  "$schema": "https://go.kicad.org/api/schemas/v1",
+  "identifier": "org.musubi.agent",
+  "name": "Musubi AI design agent",
+  "description": "Starts musubi's MCP server for the open project, so an AI agent can design schematics, place and route the PCB.",
+  "runtime": {
+    "type": "python",
+    "min_version": "3.11"
+  },
+  "actions": [
+    {
+      "identifier": "start",
+      "name": "Musubi: connect an AI agent",
+      "description": "Start (or show) the musubi MCP server for this project",
+      "show-button": true,
+      "scopes": ["pcb", "schematic"],
+      "entrypoint": "musubi_plugin.py"
+    },
+    {
+      "identifier": "stop",
+      "name": "Musubi: stop the agent server",
+      "description": "Stop the musubi MCP server for this project",
+      "show-button": false,
+      "scopes": ["pcb", "schematic"],
+      "entrypoint": "musubi_stop.py"
+    }
+  ]
+}
