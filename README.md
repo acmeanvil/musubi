@@ -53,18 +53,36 @@ Extra symbol and footprint library folders go in `MUSUBI_SYMBOL_DIRS` and
 
 ### From KiCad
 
-```sh
-python scripts/install_plugin.py        # links plugin/ into KiCad's plugin folder
-```
-
-In KiCad, turn on **Preferences → Plugins → Enable KiCad API**, then click
-**Musubi: connect an AI agent** in the schematic or PCB editor. Musubi starts an MCP
-server for the open project on `127.0.0.1` and shows the command to connect Claude
-Code (it also copies that command to the clipboard):
+Build the package and install it with KiCad's Plugin and Content Manager:
 
 ```sh
-claude mcp add --transport http musubi http://127.0.0.1:<port>/mcp
+python scripts/build_package.py         # writes dist/musubi-<version>-kicad.zip
 ```
+
+1. In KiCad, open **Preferences → Plugins**. Turn on **Enable KiCad API**, and set the
+   Python interpreter to KiCad's own (`C:\Program Files\KiCad\10.0\bin\pythonw.exe` on
+   Windows).
+2. Open **Plugin and Content Manager → Install from File…** and pick the zip.
+3. Open a schematic or board. The first time, KiCad creates a Python environment for
+   the plugin and installs its requirements (mcp, pydantic, kicad-python). This needs
+   an internet connection and takes a minute.
+
+For development, `python scripts/install_plugin.py` links `plugin/` into KiCad's plugin
+folder instead, so code changes take effect without rebuilding. Don't install both: they
+share an identifier.
+
+Then click **Musubi: connect an AI agent** (the two-ring button) in the schematic or PCB
+editor. Musubi starts an MCP server for the open project and shows the command that
+connects Claude Code. It also copies that command to the clipboard. The address is the
+same for every project, so you only need to run the command once:
+
+```sh
+claude mcp add --transport http --scope user musubi http://127.0.0.1:47263/mcp
+```
+
+The server always serves the project where you last clicked the button. Clicking it in
+another project moves the server to that project. To use a different port, set
+`MUSUBI_PORT` before you start KiCad.
 
 ### From Claude Code (or Claude Desktop) directly, over stdio
 

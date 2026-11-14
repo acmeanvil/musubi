@@ -13,3 +13,6 @@ dist/
 fp-info-cache
 _autosave-*
 *.lck
+
+# Built KiCad packages
+dist/

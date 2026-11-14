@@ -1,7 +1,7 @@
 """Musubi's MCP server: the design's command layer and KiCad pipeline, for AI agents.
 
     musubi mcp PROJECT                 stdio, for Claude Code / Claude Desktop
-    musubi serve PROJECT [--port N]    streamable HTTP on 127.0.0.1 (the KiCad plugin)
+    musubi serve PROJECT [--port N]    streamable HTTP on 127.0.0.1:47263 (the KiCad plugin)
 
 Every change goes through musubi.design.session.Session as Actor("agent", <client>),
 so the design's autonomy level decides whether it is refused, proposed or applied,
@@ -359,20 +359,41 @@ def serve_stdio(root: Path, client: str = "mcp-client") -> None:
     build_server(root, client).run("stdio")
 
 
-def serve_http(root: Path, port: int = 0, client: str = "kicad-plugin") -> None:
-    """Streamable HTTP on localhost only. Port 0 picks a free one; the URL is written to
-    musubi/server.json so the plugin and agents can find it."""
+def serve_http(root: Path, port: int | None = None, client: str = "kicad-plugin") -> None:
+    """Streamable HTTP on localhost only, at a fixed port (see musubi.agent.server_port)
+    so an MCP client registers one URL for every project; port 0 picks a free one.
+
+    GET /musubi says which project this server holds, so the plugin can tell its own
+    server from another project's. The URL is also written to musubi/server.json.
+    """
     import os
     import socket
 
-    if port == 0:
-        with socket.socket() as sock:
-            sock.bind(("127.0.0.1", 0))
-            port = sock.getsockname()[1]
+    from starlette.responses import JSONResponse
+
+    from musubi import __version__
+    from musubi.agent import server_port
+
+    port = server_port() if port is None else port
+    with socket.socket() as sock:  # fail clearly, before the server starts, if it is taken
+        try:
+            sock.bind(("127.0.0.1", port))
+        except OSError as exc:
+            raise MusubiError(f"port {port} on 127.0.0.1 is in use; stop what holds it or set "
+                              "MUSUBI_PORT to another port", code="port_in_use") from exc  # fmt: skip
+        port = sock.getsockname()[1]
     url = f"http://127.0.0.1:{port}/mcp"
+    server = build_server(root, client)
+    identity = {"project": str(Path(root).resolve()), "pid": os.getpid(), "url": url,
+                "version": __version__}  # fmt: skip
+
+    @server.custom_route("/musubi", methods=["GET"], include_in_schema=False)
+    async def whoami(request):  # starlette passes the request
+        return JSONResponse(identity)
+
     info = Session(root).store.dir / "server.json"
     info.write_text(json.dumps({"url": url, "pid": os.getpid()}), encoding="utf-8")
     try:
-        build_server(root, client).run("streamable-http", host="127.0.0.1", port=port)
+        server.run("streamable-http", host="127.0.0.1", port=port)
     finally:
         info.unlink(missing_ok=True)

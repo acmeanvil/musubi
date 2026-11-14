@@ -1,38 +1,29 @@
-"""KiCad action: stop the open project's musubi MCP server."""
+"""KiCad action: stop the musubi MCP server (whichever project it is serving)."""
 
 from __future__ import annotations
 
-import os
-import signal
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import server_info, setup, show
+from _common import run, setup, show, stop_server, whoami
 
 
 def main() -> None:
     setup()
-    from musubi.errors import MusubiError
-    from musubi.kicad import ipc
+    from musubi.agent import server_port
 
-    try:
-        root = ipc.open_project()
-    except MusubiError as exc:
-        show("Musubi", exc.message)
-        return
-    info = server_info(root)
+    port = server_port()
+    info = whoami(port)
     if info is None:
-        show("Musubi", "No musubi server is running for this project.")
+        show("Musubi", "No musubi server is running.")
         return
-    try:
-        os.kill(int(info["pid"]), signal.SIGTERM)
-    except OSError as exc:
-        show("Musubi", f"Could not stop process {info['pid']}: {exc}")
+    if not stop_server(info, port):
+        show("Musubi", f"Could not stop the musubi server (process {info['pid']}).")
         return
-    (root / "musubi" / "server.json").unlink(missing_ok=True)
-    show("Musubi", "The musubi server has stopped.")
+    (Path(info["project"]) / "musubi" / "server.json").unlink(missing_ok=True)
+    show("Musubi", f"The musubi server for {info['project']} has stopped.")
 
 
 if __name__ == "__main__":
-    main()
+    run(main)

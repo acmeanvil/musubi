@@ -4,7 +4,7 @@
     musubi outline PROJECT                  the design, its problems and next step
     musubi chat PROJECT                     talk to the built-in agent
     musubi mcp PROJECT                      MCP server on stdio (Claude Code, Claude Desktop)
-    musubi serve PROJECT [--port N]         MCP server over HTTP on 127.0.0.1
+    musubi serve PROJECT [--port N]         MCP server over HTTP on 127.0.0.1:47263
     musubi submit PROJECT FILE.json         apply commands as the user
     musubi generate PROJECT schematic|pcb   write KiCad files
     musubi place | route | erc | drc PROJECT
@@ -95,7 +95,8 @@ def main(argv: list[str] | None = None) -> None:
     c.add_argument("--base-url")
     c.add_argument("--effort", default="high", choices=["low", "medium", "high", "xhigh", "max"])
     cmd("mcp", "MCP server on stdio").add_argument("--client", default="mcp-client")
-    cmd("serve", "MCP server over HTTP on localhost").add_argument("--port", type=int, default=0)
+    cmd("serve", "MCP server over HTTP on localhost").add_argument(
+        "--port", type=int, default=None, help="default: MUSUBI_PORT or 47263; 0 for any free port")
     cmd("submit", "apply commands from a JSON file as the user").add_argument("file", type=Path)
     c = cmd("generate", "write KiCad files")
     c.add_argument("what", choices=["schematic", "pcb"])

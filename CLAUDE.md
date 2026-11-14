@@ -2,6 +2,8 @@
 
 AI design agent for KiCad (see README.md). Python 3.11+ (KiCad 10 bundles 3.11).
 
+- Build the KiCad package: `.venv/Scripts/python scripts/build_package.py` (zip in `dist/`;
+  `plugin/requirements.txt` must match pyproject's dependencies plus the `kicad` extra).
 - Run tests: `.venv/Scripts/python -m pytest -q` (KiCad 10 is installed at
   `C:\Program Files\KiCad\10.0`; the first library index build takes about a minute
   and is cached in `%LOCALAPPDATA%\musubi`).
