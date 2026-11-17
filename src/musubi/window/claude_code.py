@@ -20,7 +20,6 @@ from typing import Any
 
 from musubi.window import events as ev
 from musubi.window.base import (
-    ALLOW_ALWAYS,
     ALLOW_ONCE,
     REJECT,
     Connector,
@@ -298,18 +297,16 @@ class ClaudeCode(Connector):
         response: dict[str, Any]
         if request.get("subtype") == "can_use_tool":
             name, args = request.get("tool_name", ""), request.get("input") or {}
-            suggestions = request.get("permission_suggestions") or []
             title = request.get("title") or (f"{request.get('display_name') or name}: "
                                              f"{ev.brief(args, 160)}")  # fmt: skip
-            options = [ALLOW_ONCE, *([ALLOW_ALWAYS] if suggestions else []), REJECT]
             ask_id = self.new_ask_id()
             self._cli_asks[m["request_id"]] = ask_id
-            choice = self.ask(title, options, ask_id)
+            # "Always allow" is the window's (see approvals.py), the same for every agent
+            choice = self.ask(title, [ALLOW_ONCE, REJECT], ask_id, key=name,
+                              tool_id=request.get("tool_use_id"))  # fmt: skip
             self._cli_asks.pop(m["request_id"], None)
-            if choice in ("allow_once", "allow_always"):
+            if choice == "allow_once":
                 response = {"behavior": "allow", "updatedInput": args}
-                if choice == "allow_always":
-                    response["updatedPermissions"] = suggestions
             else:
                 response = {"behavior": "deny", "message": "The user declined this."}
                 if choice is None:

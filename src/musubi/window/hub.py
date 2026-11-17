@@ -12,6 +12,7 @@ import threading
 from pathlib import Path
 
 from musubi.window import events as ev
+from musubi.window.approvals import Approvals
 from musubi.window.base import Connector, log
 from musubi.window.catalog import AgentSpec, Settings, agents, default_agent, find
 
@@ -40,6 +41,13 @@ class Hub:
         self.state = "idle"
         self._lock = threading.Lock()
         self._waiters: set[tuple[asyncio.AbstractEventLoop, asyncio.Event]] = set()
+        self.approvals = Approvals(self.settings, self._approvals_changed)
+        self.emit(self.approvals.event())
+
+    def _approvals_changed(self) -> None:
+        self.emit(self.approvals.event())
+        if self.connector:  # a prompt that is open now may be allowed
+            self.connector.reconsider()
 
     # --- the event log ------------------------------------------------------------------
     def emit(self, event: dict, source: Connector | None = None) -> None:
@@ -86,10 +94,12 @@ class Hub:
             threading.Thread(target=old.close, daemon=True).start()
             self.emit(ev.notice(f"Switched to {spec.name}. It starts a new conversation; the "
                                 "transcript above is for reference."))  # fmt: skip
+            self.approvals.new_conversation()
         if remember:
             self.settings.default_agent = spec.id
         connector = connector_class(spec)(spec, self.root, self.mcp_url, self.settings,
                                           lambda e: self.emit(e, connector))  # fmt: skip
+        connector.approvals = self.approvals
         self.connector = connector
         threading.Thread(target=self._start, args=(connector,), daemon=True,
                          name=f"start-{spec.id}").start()  # fmt: skip
@@ -110,7 +120,14 @@ class Hub:
         if old is not None:
             threading.Thread(target=old.close, daemon=True).start()
         self.emit({"type": "clear"})
+        self.approvals.new_conversation()
         self.switch(agent_id, remember=False)
+
+    def set_approvals(self, mode: str | None = None, clear: bool = False) -> None:
+        if clear:
+            self.approvals.clear()
+        if mode:
+            self.approvals.set_mode(mode)
 
     def prompt(self, text: str) -> str | None:
         """Send a prompt; returns why it wasn't sent, if it wasn't."""

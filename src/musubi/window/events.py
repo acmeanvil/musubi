@@ -6,7 +6,8 @@ Every event is a JSON-ready dict with a "type":
     user        {text}                       a prompt (the hub emits it when one is sent)
     text        {text}                       a chunk of the agent's reply
     thought     {text}                       a chunk of its reasoning
-    tool        {id, title?, kind?, status?, output?}   create or update a tool call;
+    tool        {id, title?, kind?, status?, output?, approved?}   create or update a
+                tool call; approved: "auto" when the window's approvals allowed it;
                 kind: read|edit|delete|move|search|execute|think|fetch|other
                 status: pending|running|done|failed
                 output: [{type: text, text} | {type: diff, path, old, new} |
@@ -22,6 +23,7 @@ Every event is a JSON-ready dict with a "type":
     notice      {text, level: muted|warning|danger}
     turn_end    {reason: end_turn|max_tokens|max_turns|refusal|cancelled|error}
     clear       {}                           a new conversation: empty the transcript
+    approvals   {mode: ask|conversation|always, allowed: [kinds of step]}   (the hub's)
 """
 
 from __future__ import annotations
@@ -48,10 +50,11 @@ def thought(chunk: str) -> Event:
 
 
 def tool(id: str, *, title: str | None = None, kind: str | None = None,
-         status: str | None = None, output: list[dict] | None = None) -> Event:  # fmt: skip
+         status: str | None = None, output: list[dict] | None = None,
+         approved: str | None = None) -> Event:  # fmt: skip
     ev: Event = {"type": "tool", "id": id}
     for key, value in (("title", title), ("kind", kind), ("status", status),
-                       ("output", output)):  # fmt: skip
+                       ("output", output), ("approved", approved)):  # fmt: skip
         if value is not None:
             ev[key] = value
     return ev

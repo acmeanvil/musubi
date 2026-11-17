@@ -44,6 +44,7 @@ class AcpAgent(Connector):
         self._options: list[dict] = []
         self._modes: dict | None = None
         self._models: dict | None = None
+        self._kinds: dict[str, str] = {}  # tool call id -> kind, for approvals
         self.proc = spawn(self.spec.command, self.root, child_environment(self.spec.env))
         threading.Thread(target=self._read, daemon=True, name=f"{self.spec.id}-out").start()
         threading.Thread(target=drain, args=(self.proc.stderr, self.spec.id, self._stderr),
@@ -230,9 +231,12 @@ class AcpAgent(Connector):
             options = [{"id": o["optionId"], "label": o.get("name") or o["optionId"],
                         "kind": o.get("kind", "reject_once")}
                        for o in params.get("options", [])]  # fmt: skip
-            if call.get("toolCallId"):
+            call_id = call.get("toolCallId")
+            if call_id:
                 self._tool_update(call)
-            choice = self.ask(title, options)
+            key = self._kinds.get(call_id) or call.get("kind") or None
+            choice = self.ask(title, options, key=key if key != "other" else title,
+                              tool_id=call_id)  # fmt: skip
             outcome = ({"outcome": "selected", "optionId": choice} if choice
                        else {"outcome": "cancelled"})  # fmt: skip
             reply: dict[str, Any] = {"id": m["id"], "result": {"outcome": outcome}}
@@ -283,6 +287,8 @@ class AcpAgent(Connector):
                 elif c.get("type") == "terminal":
                     output.append(ev.out_terminal("(output in the agent's terminal)"))
         kind = u.get("kind")
+        if kind and u.get("toolCallId"):
+            self._kinds[u["toolCallId"]] = kind if kind in KINDS else "other"
         self.emit(ev.tool(u.get("toolCallId", ""), title=u.get("title"),
                           kind=(kind if kind in KINDS else "other") if kind else None,
                           status=STATUS.get(u.get("status", "")), output=output))  # fmt: skip

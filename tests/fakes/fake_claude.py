@@ -44,6 +44,7 @@ for line in sys.stdin:
                 {"content": "Say hi", "status": "in_progress"}]}}]}})
         out({"type": "control_request", "request_id": "cli-1", "request": {
             "subtype": "can_use_tool", "tool_name": "Bash", "input": {"command": "echo hi"},
+            "tool_use_id": "tu1",
             "permission_suggestions": [{"type": "addRules"}]}})
     elif m["type"] == "control_response":  # the answer to can_use_tool
         allowed = m["response"]["response"].get("behavior") == "allow"

@@ -8,6 +8,7 @@
     POST /ui/api/permission   {id, option}       option null cancels
     POST /ui/api/option       {id, value}
     POST /ui/api/agent        {id}               switch agent (and make it the default)
+    POST /ui/api/approvals    {mode?: ask|conversation|always, clear?: true}
     POST /ui/api/new                             a new conversation with the same agent
     POST /ui/api/settings     {anthropic_key?, local_servers?}
 
@@ -134,6 +135,15 @@ def add_routes(server, hub: Hub, port: int, token: str | None = None) -> str:
     @route("/ui/api/agent", ["POST"])
     async def agent(request):
         hub.switch(str((await body(request)).get("id", "")))
+        return ok()
+
+    @route("/ui/api/approvals", ["POST"])
+    async def approvals(request):
+        data = await body(request)
+        try:
+            hub.set_approvals(data.get("mode") or None, clear=bool(data.get("clear")))
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
         return ok()
 
     @route("/ui/api/new", ["POST"])

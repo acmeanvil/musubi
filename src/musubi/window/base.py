@@ -12,12 +12,12 @@ from collections.abc import Callable
 from pathlib import Path
 
 from musubi.window import events as ev
+from musubi.window.approvals import Approvals, label
 from musubi.window.catalog import AgentSpec, Settings
 
 log = logging.getLogger("musubi.window")
 
 ALLOW_ONCE = {"id": "allow_once", "label": "Allow", "kind": "allow_once"}
-ALLOW_ALWAYS = {"id": "allow_always", "label": "Always allow", "kind": "allow_always"}
 REJECT = {"id": "reject_once", "label": "Reject", "kind": "reject_once"}
 
 PROMPT = ("You are working in the KiCad project at {root} through musubi's MCP tools "
@@ -40,8 +40,10 @@ class Connector:
         self._emit = emit
         self.busy = False
         self.closed = False
-        self._asks: dict[str, tuple[threading.Event, list]] = {}
+        # ask id -> (answered, answer holder, approval key, the agent's "allow" option id)
+        self._asks: dict[str, tuple[threading.Event, list, str | None, str | None]] = {}
         self._ids = itertools.count(1)
+        self.approvals = Approvals(settings)  # the hub hands over the conversation's own
 
     # --- what the hub calls -------------------------------------------------------------
     def start(self) -> None:
@@ -83,15 +85,53 @@ class Connector:
     def new_ask_id(self) -> str:
         return f"ask-{next(self._ids)}"
 
-    def ask(self, title: str, options: list[dict], ask_id: str | None = None) -> str | None:
-        """Show a permission prompt and wait for the answer (None: cancelled). Blocks the
-        calling thread, so call it from a worker, never from a reader loop."""
+    def ask(self, title: str, options: list[dict], ask_id: str | None = None,
+            key: str | None = None, tool_id: str | None = None) -> str | None:  # fmt: skip
+        """Get a permission answer: the agent's option id, or None when cancelled.
+
+        `key` is the kind of step (a tool name or kind) for the window's approvals: if
+        they allow it, the answer is "allow" at once and the tool card says so; if not,
+        the prompt also offers "Always allow <key>" and "Allow all in this conversation".
+        Asking blocks the calling thread, so call it from a worker, never a reader loop.
+        """
+        allow = next((o for o in options if o.get("kind") == "allow_once"),
+                     next((o for o in options if o.get("kind") == "allow_always"), None))  # fmt: skip
+        if allow and self.approvals.allows(key):
+            self._auto_approved(tool_id, title)
+            return allow["id"]
+        shown = list(options)
+        if allow:
+            if key and not any(o.get("kind") == "allow_always" for o in options):
+                at = shown.index(allow) + 1
+                shown.insert(at, {"id": "_always", "label": f"Always allow {label(key)}",
+                                  "kind": "allow_always"})  # fmt: skip
+            shown.append({"id": "_all", "label": "Allow all in this conversation",
+                          "kind": "allow_all"})  # fmt: skip
         ask_id = ask_id or self.new_ask_id()
         done, answer = threading.Event(), []
-        self._asks[ask_id] = (done, answer)
-        self.emit(ev.permission(ask_id, title, options))
+        self._asks[ask_id] = (done, answer, key, allow["id"] if allow else None)
+        self.emit(ev.permission(ask_id, title, shown))
         done.wait()
-        return answer[0] if answer else None
+        choice = answer[0] if answer else None
+        if choice == "_all":
+            self.approvals.set_mode("conversation")
+            return allow["id"]
+        chosen = next((o for o in options if o["id"] == choice), None)
+        if key and (choice == "_always" or (chosen and chosen.get("kind") == "allow_always")):
+            self.approvals.allow(key)
+        return allow["id"] if choice == "_always" else choice
+
+    def reconsider(self) -> None:
+        """Answer the open prompts that the approvals now allow."""
+        for ask_id, (_, _, key, allow) in list(self._asks.items()):
+            if allow and self.approvals.allows(key):
+                self.answer(ask_id, allow)
+
+    def _auto_approved(self, tool_id: str | None, title: str) -> None:
+        if tool_id:
+            self.emit(ev.tool(tool_id, approved="auto"))
+        else:
+            self.emit(ev.notice(f"Allowed automatically: {title}"))
 
     def withdraw(self, ask_id: str) -> None:
         self.answer(ask_id, None)

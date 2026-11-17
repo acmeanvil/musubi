@@ -108,6 +108,15 @@ Every agent is handed musubi's MCP server, so they all work on the design with t
 tools, under the design's autonomy level. Claude Code may call musubi's tools without
 asking (autonomy governs them); its own edits and commands still ask, per its mode.
 
+**Approvals** decide which steps run without asking, the same way for every agent. A
+permission prompt offers Allow, **Always allow** that kind of step (Claude Code's tool,
+such as Bash or Edit, or an ACP agent's kind, such as edits or commands) for the rest of
+the conversation, Reject, and **Allow all in this conversation**. The header's Approvals
+menu switches between asking, allowing all in this conversation, and **allowing all,
+always** (saved; shown in amber), and lists what has been allowed. A New conversation or
+another agent ends what was allowed for the conversation. Steps that ran without asking
+are marked "auto" on their tool cards.
+
 The window is a page served by the server (`/ui`, localhost only, with a token made
 fresh at every start), shown in a WebView. Closing it doesn't stop the agent; opening it
 again replays the conversation. The server log is `musubi/work/server.log` in the

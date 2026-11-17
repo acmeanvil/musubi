@@ -54,6 +54,7 @@ button { font: inherit; color: inherit; }
 }
 .pill:hover, .pill.open { background: var(--raised); color: var(--text); }
 .pill.strong { color: var(--text); }
+.pill.auto { color: var(--warning); border-color: color-mix(in srgb, var(--warning) 45%, transparent); }
 .pill:disabled { opacity: .5; cursor: default; }
 
 /* transcript */
@@ -148,6 +149,9 @@ button { font: inherit; color: inherit; }
 .choice { padding: 3px 12px; border-radius: 6px; background: none; cursor: pointer; font-size: 13px; }
 .choice.allow { color: var(--success); border: 1px solid color-mix(in srgb, var(--success) 50%, transparent); }
 .choice.allow:hover { background: color-mix(in srgb, var(--success) 12%, transparent); }
+.choice.all { color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.choice.all:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.badge.auto { color: var(--warning); background: none; border: 1px solid color-mix(in srgb, var(--warning) 40%, transparent); }
 .choice.reject { color: var(--danger); border: 1px solid color-mix(in srgb, var(--danger) 50%, transparent); }
 .choice.reject:hover { background: color-mix(in srgb, var(--danger) 12%, transparent); }
 .input {
@@ -204,6 +208,7 @@ button { font: inherit; color: inherit; }
   <span id="place" class="faint"></span>
   <span class="grow"></span>
   <span id="opts"></span>
+  <button id="approveBtn" class="pill" title="Which steps run without asking">Approvals: ask ▾</button>
   <button id="usageBtn" class="pill" hidden title="Token usage"></button>
   <button id="newBtn" class="pill" title="Start a new conversation with this agent">New</button>
   <button id="gearBtn" class="pill" title="Settings">⚙</button>
@@ -425,6 +430,7 @@ function render(e) {
     n.innerHTML = `<div class="tool${out.length ? " has-output" : ""}"><div class="head">` +
       `<span class="icon ${st}">${ICON[st] || "○"}</span><span class="badge">${KIND_LABEL[e.toolKind] || "tool"}</span>` +
       `<span class="title" title="${esc(e.title || "")}">${esc(e.title || "")}</span>` +
+      (e.approved === "auto" ? `<span class="badge auto" title="Allowed by your approvals, without asking">auto</span>` : "") +
       (out.length ? `<span class="chev${show ? " open" : ""}">›</span>` : "") +
       `</div>${show ? `<div class="body">${body}</div>` : ""}</div>`;
     if (out.length) n.querySelector(".head").onclick = () => { e.expanded = !e.expanded; schedule(e); };
@@ -459,9 +465,11 @@ function apply(ev) {
       if (ev.kind != null) t.toolKind = ev.kind;
       if (ev.status != null) t.status = ev.status;
       if (ev.output != null) t.output = ev.output;
+      if (ev.approved != null) t.approved = ev.approved;
       schedule(t);
       break;
     }
+    case "approvals": S.approvals = ev; renderApprovals(); break;
     case "plan": S.plan = ev.items || []; renderPlan(); break;
     case "usage": S.usage = ev; renderUsage(); break;
     case "permission": S.perm = ev; renderPerm(); break;
@@ -513,12 +521,38 @@ function renderPerm() {
   p.innerHTML = `<div class="q"><span class="warn">⚠</span><span>${esc(q.title)}</span></div><div class="choices"></div>`;
   const row = p.querySelector(".choices");
   q.options.forEach((o) => {
-    const b = el("button", "choice " + (o.kind.startsWith("allow") ? "allow" : "reject"), esc(o.label));
+    const cls = o.kind === "allow_all" ? "all" : o.kind.startsWith("allow") ? "allow" : "reject";
+    const b = el("button", "choice " + cls, esc(o.label));
     b.onclick = () => post("/ui/api/permission", { id: q.id, option: o.id });
     row.appendChild(b);
   });
   row.appendChild(el("span", "faint", "Esc to stop the turn"));
   if (stick) requestAnimationFrame(() => { log.scrollTop = log.scrollHeight; });
+}
+
+const APPROVAL_LABEL = { ask: "Approvals: ask ▾", conversation: "Auto-approve · this conversation ▾",
+                         always: "Auto-approve · always ▾" };
+function renderApprovals() {
+  const a = S.approvals || { mode: "ask", allowed: [] }, b = $("approveBtn");
+  b.textContent = APPROVAL_LABEL[a.mode] || APPROVAL_LABEL.ask;
+  b.classList.toggle("auto", a.mode !== "ask");
+  if (a.mode === "ask" && a.allowed.length) b.textContent = `Approvals: ask · ${a.allowed.length} allowed ▾`;
+}
+function approvalsMenu() {
+  const a = S.approvals || { mode: "ask", allowed: [] };
+  menu.appendChild(el("div", "hint", "Approvals · the same for every agent"));
+  const set = (mode) => post("/ui/api/approvals", { mode });
+  item(menu, { name: "Ask each time", checked: a.mode === "ask", onclick: () => set("ask"),
+               desc: "\"Always allow …\" on a prompt allows that kind of step for the rest of this conversation." });
+  item(menu, { name: "Allow all in this conversation", checked: a.mode === "conversation", onclick: () => set("conversation"),
+               desc: "Every step runs without asking until you start a New conversation or switch agents." });
+  item(menu, { name: "Allow all, always", checked: a.mode === "always", onclick: () => set("always"),
+               desc: "Saved. Every step of every agent runs without asking, including commands. Tool cards are marked \"auto\"." });
+  if (a.allowed.length) {
+    menu.appendChild(el("div", "group", "Allowed in this conversation"));
+    menu.appendChild(el("div", "hint", esc(a.allowed.join(", "))));
+    item(menu, { name: "Ask for these again", onclick: () => post("/ui/api/approvals", { clear: true }) });
+  }
 }
 
 /* ---------- menus ---------- */
@@ -605,6 +639,7 @@ function settingsMenu() {
 }
 $("agentBtn").onclick = (e) => openMenu(e.currentTarget, agentMenu);
 $("usageBtn").onclick = (e) => openMenu(e.currentTarget, usageMenu);
+$("approveBtn").onclick = (e) => openMenu(e.currentTarget, approvalsMenu);
 $("gearBtn").onclick = (e) => openMenu(e.currentTarget, settingsMenu);
 $("newBtn").onclick = () => post("/ui/api/new");
 

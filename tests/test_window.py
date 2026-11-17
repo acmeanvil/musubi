@@ -80,7 +80,8 @@ def test_claude_code_turn_with_permission(project, settings):
         c.prompt("hello")
         ask = rec.wait(lambda e: e["type"] == "permission")
         assert ask["title"].startswith("Bash") and [o["id"] for o in ask["options"]] == [
-            "allow_once", "allow_always", "reject_once"]
+            "allow_once", "_always", "reject_once", "_all"]
+        assert ask["options"][1]["label"] == "Always allow Bash"
         c.answer(ask["id"], "allow_once")
         rec.wait(lambda e: e["type"] == "turn_end")
         assert rec.text() == f"You said: hello (tools at {MCP}) Done."
@@ -111,6 +112,78 @@ def test_claude_code_rejected_tool_fails(project, settings):
         assert [e for e in rec.of("tool") if e["id"] == "tu1"][-1]["status"] == "failed"
     finally:
         c.close()
+
+
+def test_claude_code_always_allow_a_tool_for_the_conversation(project, settings):
+    spec = AgentSpec("claude-code", "Claude Code", "claude-code",
+                     [sys.executable, str(FAKES / "fake_claude.py")])
+    rec = Recorder()
+    c = ClaudeCode(spec, project, MCP, settings, rec)
+    try:
+        c.start()
+        c.prompt("one")
+        c.answer(rec.wait(lambda e: e["type"] == "permission")["id"], "_always")
+        rec.wait(lambda e: e["type"] == "turn_end")
+        assert c.approvals.allowed == {"Bash"}
+        c.prompt("two")  # Bash again: no prompt this time
+        rec.wait(lambda e: e["type"] == "turn_end" and len(rec.of("turn_end")) == 2)
+        assert len(rec.of("permission")) == 1
+        assert any(e.get("approved") == "auto" for e in rec.of("tool") if e["id"] == "tu1")
+        assert [e for e in rec.of("tool") if e["id"] == "tu1"][-1]["status"] == "done"
+    finally:
+        c.close()
+
+
+def test_acp_allow_all_in_this_conversation(project, settings):
+    spec = AgentSpec("fake", "Fake", "acp", [sys.executable, str(FAKES / "fake_acp.py")])
+    rec = Recorder()
+    c = AcpAgent(spec, project, MCP, settings, rec)
+    try:
+        c.start()
+        c.prompt("one")
+        ask = rec.wait(lambda e: e["type"] == "permission")
+        assert [o["label"] for o in ask["options"]] == [
+            "Allow", "Always allow edits", "Reject", "Allow all in this conversation"]
+        c.answer(ask["id"], "_all")
+        rec.wait(lambda e: e["type"] == "turn_end")
+        assert c.approvals.mode == "conversation"
+        assert [e for e in rec.of("tool") if e["id"] == "c1"][-1]["status"] == "done"
+        c.prompt("two")
+        rec.wait(lambda e: e["type"] == "turn_end" and len(rec.of("turn_end")) == 2)
+        assert len(rec.of("permission")) == 1
+        assert "approvals" not in settings.data or settings.data["approvals"] == "ask"
+    finally:
+        c.close()
+
+
+def test_approvals_levels_and_open_prompts(settings):
+    from musubi.window.approvals import Approvals
+    from musubi.window.base import ALLOW_ONCE, REJECT, Connector
+
+    changes = []
+    approvals = Approvals(settings, lambda: changes.append(approvals.event()))
+    c = Connector(AgentSpec("x", "X", "acp"), Path("."), MCP, settings, Recorder())
+    c.approvals = approvals
+    answer = []
+    t = threading.Thread(target=lambda: answer.append(c.ask("run it", [ALLOW_ONCE, REJECT],
+                                                            key="execute")))  # fmt: skip
+    t.start()
+    for _ in range(100):
+        if c._asks:
+            break
+        time.sleep(0.01)
+    approvals.set_mode("conversation")
+    c.reconsider()  # the hub does this on every change
+    t.join(5)
+    assert answer == ["allow_once"]
+    approvals.new_conversation()
+    assert approvals.mode == "ask" and not approvals.allowed
+    approvals.set_mode("always")
+    assert Settings(settings.path).data["approvals"] == "always"  # saved
+    assert Approvals(Settings(settings.path)).mode == "always"
+    approvals.new_conversation()
+    assert approvals.mode == "always"  # "always" outlasts a conversation
+    assert changes[-1]["mode"] == "always"
 
 
 def test_acp_agent_turn_with_permission(project, settings):
