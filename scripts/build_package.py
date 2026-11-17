@@ -11,7 +11,8 @@ The zip holds:
 
 KiCad unpacks plugins/ into <Documents>/KiCad/<version>/3rdparty/plugins/<identifier>/,
 creates a Python environment for it, and pip-installs requirements.txt (musubi's
-third-party dependencies, taken from pyproject.toml). The version, license, and links
+third-party dependencies, taken from pyproject.toml: the core ones plus the kicad
+and agent extras). The version, license, and links
 come from pyproject.toml too.
 """
 
@@ -38,8 +39,10 @@ def project() -> dict:
 
 
 def requirements(proj: dict) -> list[str]:
-    """What the plugin's environment needs: the core dependencies and the IPC bridge."""
-    return [*proj["dependencies"], *proj["optional-dependencies"]["kicad"]]
+    """What the plugin's environment needs: the core dependencies, the IPC bridge, and
+    the built-in agent's Claude provider and key store."""
+    extras = proj["optional-dependencies"]
+    return [*proj["dependencies"], *extras["kicad"], *extras["agent"]]
 
 
 def metadata(proj: dict) -> dict:
@@ -51,12 +54,14 @@ def metadata(proj: dict) -> dict:
         "$schema": "https://go.kicad.org/pcm/schemas/v2",
         "name": "Musubi AI design agent",
         "description": "Lets an AI agent design the open project: schematic, PCB layout, "
-                       "and routing, through an MCP server.",
+                       "and routing, from an agent window beside KiCad.",
         "description_full": (
-            "Musubi starts an MCP server for the project open in KiCad. Connect Claude Code "
-            "(or any MCP client) and describe what the board must do; the agent captures "
-            "the requirements, picks parts from KiCad's libraries, wires the schematic, "
-            "places and routes the board, and checks it with ERC and DRC.\n\n"
+            "Musubi opens an agent window for the project open in KiCad. Pick an agent "
+            "(Claude Code, Codex, Gemini CLI, any Agent Client Protocol agent, or Musubi's "
+            "own agent on the Claude API or a local model) and describe what the board must "
+            "do; the agent captures the requirements, picks parts from KiCad's libraries, "
+            "wires the schematic, places and routes the board, and checks it with ERC and "
+            "DRC, all through Musubi's MCP server.\n\n"
             "Needs the KiCad API (Preferences > Plugins > Enable KiCad API). Autorouting "
             "needs Freerouting. See the homepage for details."
         ),

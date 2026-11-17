@@ -74,6 +74,14 @@ def stop_server(info: dict, port: int, wait: float = 10) -> bool:
     return False
 
 
+def detached() -> dict:
+    """Popen arguments for a process that outlives this action, with no console."""
+    if sys.platform == "win32":
+        return {"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP}
+    return {"start_new_session": True}
+
+
+
 def _copy(text: str) -> bool:
     """Put text on the clipboard with the platform's own tool."""
     if sys.platform == "win32":

@@ -1,0 +1,684 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Musubi</title>
+<style>
+:root {
+  --bg: #0f1115; --surface: #161a21; --raised: #1d222b; --border: #262c36;
+  --text: #d7dce4; --muted: #8b94a3; --faint: #5a6372; --accent: #8ab4ff; --link: #7cc4ff;
+  --code-bg: #12151b; --inline-code: #e6b27a; --success: #7fd48a; --warning: #e8c46a;
+  --danger: #f07a7a; --add: #2f6f3e55; --remove: #7a2f2f55; --selection: #8ab4ff40;
+  --ui: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mono: "Cascadia Mono", "Cascadia Code", Consolas, Menlo, "DejaVu Sans Mono", monospace;
+  --size: 14px;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f7f8fa; --surface: #ffffff; --raised: #eef1f5; --border: #dde2e9;
+    --text: #1d232c; --muted: #5d6675; --faint: #8b94a3; --accent: #2f6fdb; --link: #1f6fc4;
+    --code-bg: #f2f4f7; --inline-code: #a35a14; --success: #2e8b3e; --warning: #a87a00;
+    --danger: #c63b3b; --add: #2e8b3e22; --remove: #c63b3b22; --selection: #2f6fdb33;
+    color-scheme: light;
+  }
+}
+* { box-sizing: border-box; }
+::selection { background: var(--selection); }
+html, body { height: 100%; margin: 0; }
+body {
+  display: flex; flex-direction: column; background: var(--bg); color: var(--text);
+  font: var(--size)/1.5 var(--ui); overflow: hidden;
+}
+button { font: inherit; color: inherit; }
+.faint { color: var(--faint); }
+.grow { flex: 1; }
+
+/* header */
+#bar {
+  display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 14px; flex: none;
+  border-bottom: 1px solid var(--border); background: var(--surface); font-size: 12px;
+  color: var(--muted); white-space: nowrap;
+}
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warning); flex: none; }
+.dot.busy { background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+.dot.ready { background: var(--success); }
+.dot.disconnected { background: var(--danger); }
+@keyframes pulse { 50% { opacity: .35; } }
+#place { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#opts { display: flex; gap: 6px; }
+.pill {
+  padding: 1px 8px; border: 1px solid var(--border); border-radius: 6px; background: none;
+  font-size: 12px; color: var(--muted); cursor: pointer; white-space: nowrap;
+}
+.pill:hover, .pill.open { background: var(--raised); color: var(--text); }
+.pill.strong { color: var(--text); }
+.pill:disabled { opacity: .5; cursor: default; }
+
+/* transcript */
+#log { flex: 1; overflow-y: auto; padding: 12px 0 6px; scroll-behavior: auto; }
+#empty { margin: 18vh auto 0; max-width: 440px; text-align: center; color: var(--faint); }
+#empty h1 { font-weight: 500; font-size: 18px; color: var(--muted); margin: 0 0 6px; }
+.entry { padding: 5px 22px; }
+.user {
+  display: flex; gap: 8px; padding: 7px 12px; border-radius: 6px; background: var(--surface);
+  border-left: 2px solid var(--accent); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.user .caret, .caret { color: var(--accent); flex: none; }
+.agent { position: relative; padding: 0 4px; overflow-wrap: anywhere; }
+.agent .actions { visibility: hidden; display: flex; gap: 6px; margin-top: 2px; }
+.agent:hover .actions { visibility: visible; }
+.thought { padding: 0 4px; color: var(--faint); }
+.thought .th { font-size: 12px; cursor: pointer; user-select: none; }
+.thought .th:hover { color: var(--muted); }
+.thought .tbody { padding-left: 16px; font-size: 13px; font-style: italic; white-space: pre-wrap; }
+.notice { padding: 0 4px; font-size: 12px; color: var(--faint); white-space: pre-wrap; }
+.notice.warning { color: var(--warning); }
+.notice.danger { color: var(--danger); }
+
+/* markdown */
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md p { margin: 0 0 .6em; }
+.md h1, .md h2, .md h3, .md h4 { margin: .9em 0 .4em; line-height: 1.3; font-weight: 600; }
+.md h1 { font-size: 1.3em; } .md h2 { font-size: 1.15em; } .md h3, .md h4 { font-size: 1em; }
+.md ul, .md ol { margin: 0 0 .6em; padding-left: 1.5em; }
+.md li { margin: .15em 0; }
+.md li > p { margin: 0; }
+.md a { color: var(--link); text-decoration: none; }
+.md a:hover { text-decoration: underline; }
+.md code {
+  font-family: var(--mono); font-size: .9em; color: var(--inline-code);
+  background: var(--code-bg); padding: 0 4px; border-radius: 4px;
+}
+.md pre {
+  margin: 0 0 .7em; padding: 8px 10px; background: var(--code-bg); border: 1px solid var(--border);
+  border-radius: 6px; overflow-x: auto; font: 12.5px/1.45 var(--mono);
+}
+.md pre code { color: var(--text); background: none; padding: 0; font-size: inherit; }
+.md pre .lang { float: right; color: var(--faint); font-size: 11px; font-family: var(--ui); }
+.md blockquote { margin: 0 0 .6em; padding-left: 10px; border-left: 2px solid var(--border); color: var(--muted); }
+.md hr { border: 0; border-top: 1px solid var(--border); margin: .8em 0; }
+.md table { border-collapse: collapse; margin: 0 0 .7em; font-size: 13px; display: block; overflow-x: auto; }
+.md th, .md td { border: 1px solid var(--border); padding: 3px 8px; text-align: left; }
+.md th { background: var(--surface); font-weight: 600; }
+
+/* tool cards */
+.tool { border: 1px solid var(--border); border-radius: 6px; background: var(--surface); overflow: hidden; }
+.tool .head { display: flex; align-items: center; gap: 8px; padding: 5px 12px; min-width: 0; }
+.tool.has-output .head { cursor: pointer; }
+.tool.has-output .head:hover { background: var(--raised); }
+.tool .icon { flex: none; width: 1em; text-align: center; }
+.icon.pending { color: var(--faint); }
+.icon.running { color: var(--accent); display: inline-block; animation: spin 1.4s linear infinite; }
+.icon.done { color: var(--success); }
+.icon.failed { color: var(--danger); }
+@keyframes spin { to { transform: rotate(360deg); } }
+.badge { flex: none; font-size: 11px; padding: 0 6px; border-radius: 4px; background: var(--raised); color: var(--muted); }
+.tool .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool .chev { flex: none; width: 12px; text-align: center; font-size: 15px; line-height: 1; color: var(--faint); transition: transform .12s; }
+.tool .chev.open { transform: rotate(90deg); }
+.tool .body {
+  display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--border);
+  background: var(--code-bg); padding: 8px 12px; font-size: 12.5px;
+}
+.out-text, .out-term { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.45 var(--mono); color: var(--muted); max-height: 420px; overflow-y: auto; }
+.out-term { color: var(--text); }
+.diff { font: 12px/1.45 var(--mono); }
+.diff .path { color: var(--muted); font-family: var(--ui); font-size: 12px; margin-bottom: 2px; }
+.diff .l { white-space: pre-wrap; overflow-wrap: anywhere; padding: 0 6px; }
+.diff .add { background: var(--add); }
+.diff .del { background: var(--remove); }
+.more { color: var(--faint); font-size: 11px; font-family: var(--ui); }
+
+/* dock: plan, permission, input */
+#dock { flex: none; }
+.panel { margin: 0 22px 8px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font-size: 12px; }
+.panel .label { color: var(--faint); letter-spacing: .04em; margin-bottom: 2px; }
+.plan-item { display: flex; gap: 8px; }
+.plan-item .mark { width: 10px; flex: none; }
+.plan-item.done { color: var(--faint); }
+.plan-item.done .mark { color: var(--success); }
+.plan-item.active .mark { color: var(--accent); }
+#perm { border-color: color-mix(in srgb, var(--warning) 60%, transparent); font-size: 13px; }
+#perm .q { display: flex; gap: 8px; margin-bottom: 8px; overflow-wrap: anywhere; }
+#perm .q .warn { color: var(--warning); flex: none; }
+#perm .choices { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.choice { padding: 3px 12px; border-radius: 6px; background: none; cursor: pointer; font-size: 13px; }
+.choice.allow { color: var(--success); border: 1px solid color-mix(in srgb, var(--success) 50%, transparent); }
+.choice.allow:hover { background: color-mix(in srgb, var(--success) 12%, transparent); }
+.choice.reject { color: var(--danger); border: 1px solid color-mix(in srgb, var(--danger) 50%, transparent); }
+.choice.reject:hover { background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.input {
+  display: flex; align-items: flex-start; gap: 10px; margin: 0 22px 16px; padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 8px;
+  background: var(--surface);
+}
+.input.busy { border-color: var(--border); }
+#input {
+  flex: 1; min-width: 0; resize: none; border: 0; outline: 0; background: none; color: var(--text);
+  font: inherit; line-height: 1.5; padding: 0; max-height: 240px; overflow-y: auto;
+}
+#input::placeholder { color: var(--faint); }
+
+/* menus */
+#backdrop { position: fixed; inset: 0; z-index: 10; }
+.menu {
+  position: fixed; z-index: 11; width: 330px; max-height: 70vh; overflow-y: auto; padding: 4px 0;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface);
+  box-shadow: 0 10px 30px rgba(0,0,0,.35); font-size: 13px;
+}
+.menu .hint { padding: 4px 12px; font-size: 11px; color: var(--faint); }
+.menu .group { padding: 6px 12px 2px; font-size: 11px; color: var(--faint); letter-spacing: .04em; text-transform: uppercase; }
+.item { display: flex; gap: 8px; margin: 0 4px; padding: 4px 8px; border-radius: 6px; cursor: pointer; }
+.item:hover { background: var(--raised); }
+.item.off { cursor: default; opacity: .55; }
+.item.off:hover { background: none; }
+.item .check { width: 12px; flex: none; color: var(--accent); }
+.item .name { color: var(--text); }
+.item .desc { font-size: 11px; color: var(--faint); }
+.rows { padding: 8px 12px; display: flex; flex-direction: column; gap: 3px; }
+.row { display: flex; justify-content: space-between; gap: 16px; }
+.row .v { font-family: var(--mono); color: var(--text); }
+.section { padding-top: 8px; font-size: 11px; color: var(--faint); letter-spacing: .04em; }
+.meter { height: 4px; border-radius: 4px; background: var(--raised); margin: 3px 0; }
+.meter > div { height: 100%; border-radius: 4px; background: var(--accent); }
+.field { display: flex; flex-direction: column; gap: 4px; padding: 6px 12px; }
+.field label { font-size: 12px; color: var(--muted); }
+.field .line { display: flex; gap: 6px; }
+.field input {
+  flex: 1; min-width: 0; padding: 3px 8px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--bg); color: var(--text); font: 12px var(--mono); outline: 0;
+}
+.field input:focus { border-color: var(--accent); }
+.field .note { font-size: 11px; color: var(--faint); }
+#banner { display: none; padding: 6px 22px; background: color-mix(in srgb, var(--danger) 16%, var(--surface)); color: var(--text); font-size: 12px; }
+</style>
+</head>
+<body>
+<header id="bar">
+  <span id="dot" class="dot"></span>
+  <button id="agentBtn" class="pill strong" title="Switch agent">…</button>
+  <span id="state">connecting</span>
+  <span id="place" class="faint"></span>
+  <span class="grow"></span>
+  <span id="opts"></span>
+  <button id="usageBtn" class="pill" hidden title="Token usage"></button>
+  <button id="newBtn" class="pill" title="Start a new conversation with this agent">New</button>
+  <button id="gearBtn" class="pill" title="Settings">⚙</button>
+</header>
+<div id="banner"></div>
+<main id="log">
+  <div id="empty">
+    <h1>What should this board do?</h1>
+    <div>Describe the board and the parts that matter. The agent works on the design through
+    musubi's tools: requirements, parts, schematic, layout, routing, and ERC and DRC checks.</div>
+  </div>
+  <div id="entries"></div>
+</main>
+<section id="dock">
+  <div id="plan" class="panel" hidden></div>
+  <div id="perm" class="panel" hidden></div>
+  <div id="inputRow" class="input">
+    <span class="caret">❯</span>
+    <textarea id="input" rows="1" placeholder="Describe what you want to build…" spellcheck="true"></textarea>
+    <button id="sendBtn" class="pill">Send ⏎</button>
+  </div>
+</section>
+<div id="backdrop" hidden></div>
+<div id="menu" class="menu" hidden></div>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const TOKEN = new URLSearchParams(location.search).get("t") || "";
+const api = (path) => `${path}?t=${encodeURIComponent(TOKEN)}`;
+async function post(path, data) {
+  try {
+    const r = await fetch(api(path), { method: "POST", headers: { "Content-Type": "application/json" },
+                                       body: JSON.stringify(data || {}) });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok && body.error) localNotice(body.error, "warning");
+    return body;
+  } catch (e) { localNotice("musubi's server did not answer", "danger"); return {}; }
+}
+
+const S = { entries: [], tools: new Map(), state: "connecting", agent: null, options: [],
+            usage: null, plan: [], perm: null, info: null, history: [], hist: -1, draft: "" };
+const log = $("log"), list = $("entries");
+let stick = true;
+log.addEventListener("scroll", () => { stick = log.scrollHeight - log.scrollTop - log.clientHeight < 40; });
+
+/* ---------- text helpers ---------- */
+const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ESC[c]);
+function short(n) {
+  if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + "M";
+  if (n >= 1e3) return (n / 1e3).toFixed(n >= 1e4 ? 0 : 1) + "k";
+  return String(n);
+}
+const grouped = (n) => Number(n || 0).toLocaleString("en-US");
+function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
+
+/* ---------- markdown (safe: everything is escaped first) ---------- */
+function inline(s) {
+  const parts = s.split(/(`[^`\n]+`)/);
+  return parts.map((p, i) => {
+    if (i % 2) return `<code>${esc(p.slice(1, -1))}</code>`;
+    let t = esc(p);
+    t = t.replace(/\[([^\]]+)\]\(((?:https?:|mailto:)[^)\s]+)\)/g, '<a href="$2" target="_blank">$1</a>');
+    t = t.replace(/(^|[\s(])((?:https?:\/\/)[^\s<)]+[^\s<).,;:!?'"])/g, '$1<a href="$2" target="_blank">$2</a>');
+    t = t.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/__([^_]+)__/g, "<strong>$1</strong>");
+    t = t.replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\*)/g, "$1<em>$2</em>").replace(/(^|[^_\w])_([^_\s][^_]*?)_(?![_\w])/g, "$1<em>$2</em>");
+    t = t.replace(/~~([^~]+)~~/g, "<del>$1</del>");
+    return t;
+  }).join("");
+}
+const BLOCK = /^\s*(```|~~~|#{1,6}\s|>|([-*+]|\d+[.)])\s|\|)/;
+function md(src) {
+  const lines = src.replace(/\r/g, "").split("\n");
+  let html = "", i = 0;
+  while (i < lines.length) {
+    const l = lines[i];
+    let m;
+    if ((m = l.match(/^\s*(```+|~~~+)\s*([\w+#.-]*)/))) {
+      const fence = m[1], lang = m[2], code = [];
+      i++;
+      while (i < lines.length && !lines[i].trim().startsWith(fence)) code.push(lines[i++]);
+      i++;
+      html += `<pre>${lang ? `<span class="lang">${esc(lang)}</span>` : ""}<code>${esc(code.join("\n"))}</code></pre>`;
+      continue;
+    }
+    if (!l.trim()) { i++; continue; }
+    if ((m = l.match(/^(#{1,6})\s+(.*)$/))) { const n = Math.min(m[1].length, 4); html += `<h${n}>${inline(m[2].replace(/\s#+\s*$/, ""))}</h${n}>`; i++; continue; }
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { html += "<hr>"; i++; continue; }
+    if (/^\s*>/.test(l)) {
+      const q = [];
+      while (i < lines.length && /^\s*>/.test(lines[i])) q.push(lines[i++].replace(/^\s*>\s?/, ""));
+      html += `<blockquote>${md(q.join("\n"))}</blockquote>`;
+      continue;
+    }
+    if (/^\s*\|.*\|\s*$/.test(l) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {
+      const cells = (r) => r.trim().replace(/^\||\|$/g, "").split("|").map((c) => inline(c.trim()));
+      const head = cells(l);
+      i += 2;
+      let rows = "";
+      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) rows += "<tr>" + cells(lines[i++]).map((c) => `<td>${c}</td>`).join("") + "</tr>";
+      html += `<table><thead><tr>${head.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>`;
+      continue;
+    }
+    if ((m = l.match(/^(\s*)([-*+]|\d+[.)])\s+/))) {
+      const ordered = /\d/.test(m[2]), indent = m[1].length, items = [];
+      while (i < lines.length) {
+        const cur = lines[i], mm = cur.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);
+        if (mm && mm[1].length <= indent + 1 && /\d/.test(mm[2]) === ordered) { items.push([mm[3]]); i++; continue; }
+        if (!items.length) break;
+        if (!cur.trim()) {
+          const next = lines[i + 1] || "";
+          if (next.match(/^\s+/) && next.trim()) { items[items.length - 1].push(""); i++; continue; }
+          break;
+        }
+        if (cur.match(/^\s+/) || (!BLOCK.test(cur) && items[items.length - 1].length)) {
+          items[items.length - 1].push(cur.replace(new RegExp(`^\\s{0,${indent + 4}}`), "")); i++; continue;
+        }
+        break;
+      }
+      const tag = ordered ? "ol" : "ul";
+      html += `<${tag}>` + items.map((it) => `<li>${md(it.join("\n")).replace(/^<p>([\s\S]*)<\/p>$/, "$1")}</li>`).join("") + `</${tag}>`;
+      continue;
+    }
+    const para = [l];
+    i++;
+    while (i < lines.length && lines[i].trim() && !BLOCK.test(lines[i])) para.push(lines[i++]);
+    html += `<p>${inline(para.join("\n"))}</p>`;
+  }
+  return html;
+}
+
+/* ---------- diffs ---------- */
+function diffLines(a, b) {
+  const A = a.split("\n"), B = b.split("\n");
+  if (A.length * B.length > 160000) return [...A.map((l) => ["-", l]), ...B.map((l) => ["+", l])];
+  const n = A.length, m = B.length, L = Array.from({ length: n + 1 }, () => new Int32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
+    L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const out = [];
+  let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (A[i] === B[j]) { out.push([" ", A[i]]); i++; j++; }
+    else if (L[i + 1][j] >= L[i][j + 1]) out.push(["-", A[i++]]);
+    else out.push(["+", B[j++]]);
+  }
+  while (i < n) out.push(["-", A[i++]]);
+  while (j < m) out.push(["+", B[j++]]);
+  return out;
+}
+function renderDiff(o, expanded) {
+  const lines = o.old == null ? o.new.split("\n").map((l) => ["+", l]) : diffLines(o.old, o.new);
+  const limit = expanded ? Infinity : 40;
+  let html = `<div class="path">${esc(o.path || "")}${o.old == null ? " (new)" : ""}</div>`;
+  lines.slice(0, limit).forEach(([op, l]) => {
+    html += `<div class="l ${op === "+" ? "add" : op === "-" ? "del" : ""}">${op} ${esc(l)}</div>`;
+  });
+  if (lines.length > limit) html += `<div class="more">… ${lines.length - limit} more lines (click the title)</div>`;
+  return `<div class="diff">${html}</div>`;
+}
+
+/* ---------- transcript ---------- */
+const dirty = new Set();
+let frame = 0;
+function schedule(entry) { dirty.add(entry); if (!frame) frame = requestAnimationFrame(flush); }
+function flush() {
+  frame = 0;
+  for (const e of dirty) render(e);
+  dirty.clear();
+  $("empty").style.display = S.entries.length ? "none" : "";
+  if (stick) log.scrollTop = log.scrollHeight;
+}
+function push(entry) {
+  entry.node = el("div", "entry");
+  list.appendChild(entry.node);
+  S.entries.push(entry);
+  schedule(entry);
+  return entry;
+}
+function stream(kind, text) {
+  const last = S.entries[S.entries.length - 1];
+  if (last && last.kind === kind && !last.closed) { last.text += text; schedule(last); }
+  else push({ kind, text, expanded: false });
+}
+const KIND_LABEL = { read: "read", edit: "edit", delete: "delete", move: "move", search: "search",
+                     execute: "run", think: "think", fetch: "fetch", other: "tool" };
+const ICON = { pending: "○", running: "◐", done: "✓", failed: "✕" };
+function render(e) {
+  const n = e.node;
+  if (e.kind === "user") {
+    n.innerHTML = `<div class="user"><span class="caret">❯</span><div>${esc(e.text)}</div></div>`;
+  } else if (e.kind === "agent") {
+    if (!n.firstChild) {
+      n.innerHTML = `<div class="agent"><div class="md"></div><div class="actions"><button class="pill">Copy</button></div></div>`;
+      n.querySelector("button").onclick = () => navigator.clipboard.writeText(e.text);
+    }
+    n.querySelector(".md").innerHTML = md(e.text);
+  } else if (e.kind === "thought") {
+    const lines = e.text.trim().split("\n");
+    const preview = e.expanded ? e.text.trim() : (lines[lines.length - 1] || "").slice(0, 140);
+    n.innerHTML = `<div class="thought"><div class="th">${e.expanded ? "▾" : "▸"} Thinking</div><div class="tbody">${esc(preview)}</div></div>`;
+    n.querySelector(".th").onclick = () => { e.expanded = !e.expanded; schedule(e); };
+  } else if (e.kind === "tool") {
+    const out = e.output || [];
+    const auto = out.some((o) => o.type === "diff" || o.type === "terminal");
+    const show = out.length && (e.expanded || auto);
+    let body = "";
+    if (show) {
+      body = out.map((o) => {
+        if (o.type === "diff") return renderDiff(o, e.expanded);
+        const text = o.text || "";
+        if (o.type === "terminal" && !e.expanded) {
+          const ls = text.split("\n");
+          return `<pre class="out-term">${ls.length > 14 ? "…\n" : ""}${esc(ls.slice(-14).join("\n"))}</pre>`;
+        }
+        return `<pre class="${o.type === "terminal" ? "out-term" : "out-text"}">${esc(text)}</pre>`;
+      }).join("");
+    }
+    const st = e.status || "pending";
+    n.innerHTML = `<div class="tool${out.length ? " has-output" : ""}"><div class="head">` +
+      `<span class="icon ${st}">${ICON[st] || "○"}</span><span class="badge">${KIND_LABEL[e.toolKind] || "tool"}</span>` +
+      `<span class="title" title="${esc(e.title || "")}">${esc(e.title || "")}</span>` +
+      (out.length ? `<span class="chev${show ? " open" : ""}">›</span>` : "") +
+      `</div>${show ? `<div class="body">${body}</div>` : ""}</div>`;
+    if (out.length) n.querySelector(".head").onclick = () => { e.expanded = !e.expanded; schedule(e); };
+  } else if (e.kind === "notice") {
+    n.innerHTML = `<div class="notice ${e.level || ""}">${esc(e.text)}</div>`;
+  }
+}
+function localNotice(text, level) { push({ kind: "notice", text, level }); }
+function closeStreams() { const last = S.entries[S.entries.length - 1]; if (last) last.closed = true; }
+
+/* ---------- events from the server ---------- */
+const STOPS = { cancelled: "Stopped.", max_tokens: "The reply hit its length limit.", max_turns: "The agent reached its step limit.",
+                refusal: "The model declined this request.", error: "" };
+function apply(ev) {
+  switch (ev.type) {
+    case "clear":
+      list.innerHTML = ""; S.entries = []; S.tools.clear(); S.plan = []; S.perm = null; S.usage = null;
+      renderPlan(); renderPerm(); renderUsage(); schedule({ kind: "none", node: el("div") });
+      break;
+    case "status":
+      S.state = ev.state;
+      if (ev.agent && ev.agent.name) S.agent = ev.agent;
+      renderStatus();
+      break;
+    case "user": closeStreams(); push({ kind: "user", text: ev.text }); break;
+    case "text": stream("agent", ev.text); break;
+    case "thought": stream("thought", ev.text); break;
+    case "tool": {
+      let t = S.tools.get(ev.id);
+      if (!t) { t = push({ kind: "tool", id: ev.id, title: "", status: "pending", toolKind: "other", output: [] }); S.tools.set(ev.id, t); }
+      if (ev.title != null) t.title = ev.title;
+      if (ev.kind != null) t.toolKind = ev.kind;
+      if (ev.status != null) t.status = ev.status;
+      if (ev.output != null) t.output = ev.output;
+      schedule(t);
+      break;
+    }
+    case "plan": S.plan = ev.items || []; renderPlan(); break;
+    case "usage": S.usage = ev; renderUsage(); break;
+    case "permission": S.perm = ev; renderPerm(); break;
+    case "permission_done": if (S.perm && S.perm.id === ev.id) { S.perm = null; renderPerm(); } break;
+    case "options": S.options = ev.options || []; renderOptions(); break;
+    case "notice": closeStreams(); push({ kind: "notice", text: ev.text, level: ev.level }); break;
+    case "turn_end": closeStreams(); if (STOPS[ev.reason]) push({ kind: "notice", text: STOPS[ev.reason] }); renderPlan(); break;
+  }
+}
+
+/* ---------- header, plan, permission ---------- */
+function renderStatus() {
+  $("dot").className = "dot " + S.state;
+  $("state").textContent = { connecting: "connecting", ready: "ready", busy: "working", disconnected: "disconnected", idle: "" }[S.state] || S.state;
+  $("agentBtn").textContent = `${S.agent ? S.agent.name : "Agent"} ▾`;
+  const busy = S.state === "busy";
+  $("sendBtn").textContent = busy ? "Stop · Esc" : "Send ⏎";
+  $("inputRow").classList.toggle("busy", busy);
+  document.title = S.info ? `Musubi · ${S.info.name}` : "Musubi";
+}
+function renderOptions() {
+  const box = $("opts");
+  box.innerHTML = "";
+  S.options.forEach((o) => {
+    const c = o.choices.find((x) => x.value === o.current);
+    const b = el("button", "pill", `${esc(c ? c.name : o.current || o.name)} ▾`);
+    b.title = o.name;
+    b.onclick = () => openMenu(b, () => optionMenu(o));
+    box.appendChild(b);
+  });
+}
+function renderUsage() {
+  const b = $("usageBtn"), u = S.usage;
+  b.hidden = !u;
+  if (u) b.textContent = u.size ? `${short(u.used)} / ${short(u.size)}` : `${short(u.used)} tokens`;
+}
+function renderPlan() {
+  const p = $("plan"), items = S.plan;
+  const allDone = items.every((x) => x.status === "done");
+  p.hidden = !items.length || (allDone && S.state !== "busy");
+  if (p.hidden) return;
+  p.innerHTML = `<div class="label">PLAN</div>` + items.map((x) =>
+    `<div class="plan-item ${x.status}"><span class="mark">${x.status === "done" ? "✓" : x.status === "active" ? "›" : "·"}</span><span>${esc(x.content)}</span></div>`).join("");
+}
+function renderPerm() {
+  const p = $("perm"), q = S.perm;
+  p.hidden = !q;
+  if (!q) return;
+  p.innerHTML = `<div class="q"><span class="warn">⚠</span><span>${esc(q.title)}</span></div><div class="choices"></div>`;
+  const row = p.querySelector(".choices");
+  q.options.forEach((o) => {
+    const b = el("button", "choice " + (o.kind.startsWith("allow") ? "allow" : "reject"), esc(o.label));
+    b.onclick = () => post("/ui/api/permission", { id: q.id, option: o.id });
+    row.appendChild(b);
+  });
+  row.appendChild(el("span", "faint", "Esc to stop the turn"));
+  if (stick) requestAnimationFrame(() => { log.scrollTop = log.scrollHeight; });
+}
+
+/* ---------- menus ---------- */
+const menu = $("menu"), backdrop = $("backdrop");
+let menuFor = null;
+function openMenu(anchor, build) {
+  if (menuFor === anchor) return closeMenu();
+  closeMenu();
+  menuFor = anchor;
+  anchor.classList.add("open");
+  menu.innerHTML = "";
+  build(menu);
+  menu.hidden = backdrop.hidden = false;
+  const r = anchor.getBoundingClientRect(), w = menu.offsetWidth;
+  menu.style.top = `${r.bottom + 4}px`;
+  menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
+}
+function closeMenu() {
+  if (menuFor) menuFor.classList.remove("open");
+  menuFor = null;
+  menu.hidden = backdrop.hidden = true;
+}
+backdrop.onmousedown = closeMenu;
+function item(box, { name, desc, checked, off, onclick }) {
+  const it = el("div", "item" + (off ? " off" : ""),
+    `<span class="check">${checked ? "✓" : ""}</span><div><div class="name">${esc(name)}</div>${desc ? `<div class="desc">${esc(desc)}</div>` : ""}</div>`);
+  if (!off) it.onclick = () => { closeMenu(); onclick(); };
+  box.appendChild(it);
+}
+function optionMenu(o) {
+  menu.appendChild(el("div", "hint", `${esc(o.name)} · this session, and the default for next time`));
+  let group = null;
+  o.choices.forEach((c) => {
+    if ((c.group || null) !== group) { group = c.group || null; if (group) menu.appendChild(el("div", "group", esc(group))); }
+    item(menu, { name: c.name, desc: c.description, checked: c.value === o.current,
+                 onclick: () => post("/ui/api/option", { id: o.id, value: c.value }) });
+  });
+}
+function agentMenu() {
+  menu.appendChild(el("div", "hint", "Agent · switches now and becomes the default"));
+  (S.info ? S.info.agents : []).forEach((a) => {
+    item(menu, { name: a.name, desc: a.missing || a.note, off: !!a.missing,
+                 checked: S.agent && S.agent.id === a.id,
+                 onclick: () => { if (!S.agent || S.agent.id !== a.id) post("/ui/api/agent", { id: a.id }); } });
+  });
+}
+function usageMenu() {
+  const u = S.usage;
+  if (!u) return;
+  const t = u.totals || {};
+  const row = (k, v) => `<div class="row"><span class="faint">${k}</span><span class="v">${v}</span></div>`;
+  let html = `<div class="section">CONTEXT (LAST REQUEST)</div>`;
+  if (u.size) {
+    const f = Math.min(1, u.used / u.size);
+    html += row("Used", `${short(u.used)} / ${short(u.size)} (${Math.round(f * 100)}%)`) +
+            `<div class="meter"><div style="width:${f * 100}%;${f > .8 ? "background:var(--warning)" : ""}"></div></div>`;
+  } else html += row("Used", short(u.used));
+  if (u.totals) {
+    html += `<div class="section">THIS SESSION</div>` + (t.model ? row("Model", esc(t.model)) : "") +
+            row("Input", grouped(t.input)) + row("Output", grouped(t.output)) +
+            (t.cache_read || t.cache_write ? row("Cache read", grouped(t.cache_read)) + row("Cache write", grouped(t.cache_write)) : "") +
+            (t.requests ? row("Requests", grouped(t.requests)) : "") +
+            (t.cost ? row("Cost", `${Number(t.cost[0]).toFixed(4)} ${esc(t.cost[1])}`) : "");
+  }
+  menu.appendChild(el("div", "rows", html));
+}
+function settingsMenu() {
+  menu.appendChild(el("div", "hint", "Settings · for musubi's own agent"));
+  const key = el("div", "field", `<label>Claude API key</label><div class="line"><input type="password" placeholder="sk-ant-… (empty removes it)" autocomplete="off"><button class="pill">Save</button></div><div class="note">Kept in the system's credential store; ANTHROPIC_API_KEY in the environment takes priority. Claude Code uses its own login instead.</div>`);
+  key.querySelector("button").onclick = async () => {
+    const r = await post("/ui/api/settings", { anthropic_key: key.querySelector("input").value });
+    if (r.ok) { closeMenu(); localNotice("Claude API key saved. Restart the Musubi agent (New) to use it."); }
+  };
+  menu.appendChild(key);
+  const servers = el("div", "field", `<label>Local model servers (OpenAI-compatible)</label><div class="line"><input type="text"><button class="pill">Save</button></div><div class="note">Comma-separated. Ollama listens on :11434, LM Studio on :1234. Their models appear in the Musubi agent's model menu.</div>`);
+  servers.querySelector("input").value = (S.info ? S.info.local_servers : []).join(", ");
+  servers.querySelector("button").onclick = async () => {
+    const urls = servers.querySelector("input").value.split(",").map((s) => s.trim()).filter(Boolean);
+    const r = await post("/ui/api/settings", { local_servers: urls });
+    if (r.ok) { if (S.info) S.info.local_servers = urls; closeMenu(); localNotice("Saved. Start a New conversation to list their models."); }
+  };
+  menu.appendChild(servers);
+  menu.appendChild(el("div", "hint", "Agents are listed in the agent menu. Add any ACP agent under \"agents\" in musubi's settings.json."));
+}
+$("agentBtn").onclick = (e) => openMenu(e.currentTarget, agentMenu);
+$("usageBtn").onclick = (e) => openMenu(e.currentTarget, usageMenu);
+$("gearBtn").onclick = (e) => openMenu(e.currentTarget, settingsMenu);
+$("newBtn").onclick = () => post("/ui/api/new");
+
+/* ---------- input ---------- */
+const input = $("input");
+function fit() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 240) + "px"; }
+input.addEventListener("input", fit);
+async function send() {
+  const text = input.value.trim();
+  if (!text || S.state === "busy") return;
+  if (S.state !== "ready") { localNotice("The agent isn't ready yet.", "warning"); return; }
+  S.history.push(text); S.hist = -1;
+  input.value = ""; fit();
+  stick = true;
+  await post("/ui/api/prompt", { text });
+}
+function stop() { post("/ui/api/cancel"); }
+$("sendBtn").onclick = () => (S.state === "busy" ? stop() : send());
+input.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); return; }
+  const before = input.value.slice(0, input.selectionStart), after = input.value.slice(input.selectionEnd);
+  if (e.key === "ArrowUp" && !before.includes("\n") && S.history.length) {
+    e.preventDefault();
+    if (S.hist === -1) { S.draft = input.value; S.hist = S.history.length; }
+    S.hist = Math.max(0, S.hist - 1); input.value = S.history[S.hist]; fit();
+  } else if (e.key === "ArrowDown" && !after.includes("\n") && S.hist !== -1) {
+    e.preventDefault();
+    S.hist++;
+    if (S.hist >= S.history.length) { S.hist = -1; input.value = S.draft; } else input.value = S.history[S.hist];
+    fit();
+  }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (!menu.hidden) return closeMenu();
+  if (window.getSelection().toString()) return window.getSelection().removeAllRanges();
+  if (S.state === "busy") stop();
+});
+
+/* ---------- connection ---------- */
+let source = null, failures = 0;
+function banner(text) { const b = $("banner"); b.textContent = text || ""; b.style.display = text ? "block" : "none"; }
+async function load() {
+  const r = await fetch(api("/ui/api/info"));
+  if (!r.ok) throw new Error(String(r.status));
+  S.info = await r.json();
+  $("place").textContent = `in ${S.info.name}`;
+  $("place").title = S.info.project;
+  if (S.info.agent) S.agent = S.info.agent;
+  renderStatus();
+}
+function connect() {
+  source = new EventSource(api("/ui/api/events"));
+  source.onopen = () => { failures = 0; banner(""); };
+  source.onmessage = (m) => apply(JSON.parse(m.data));
+  source.onerror = () => {
+    failures++;
+    if (source.readyState === EventSource.CLOSED || failures > 2) { source.close(); setTimeout(rejoin, 1500); }
+  };
+}
+async function rejoin() {
+  // The server restarted (a new token) or moved to another project: find out which.
+  try {
+    const r = await fetch("/musubi");
+    const who = await r.json();
+    if (who.ui && S.info && who.project.toLowerCase() === S.info.project.toLowerCase()) { location.replace(who.ui); return; }
+    banner(who.project ? `Musubi's server now serves ${who.project}. Click the Musubi button in that project's KiCad window, or in this one to bring it back.`
+                       : "Musubi's server is not running.");
+  } catch (e) { banner("Musubi's server stopped. Click the Musubi button in KiCad to start it again."); }
+  S.state = "disconnected"; renderStatus();
+  setTimeout(rejoin, 4000);
+}
+load().then(connect).catch(() => rejoin());
+input.focus();
+</script>
+</body>
+</html>

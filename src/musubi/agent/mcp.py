@@ -384,16 +384,25 @@ def serve_http(root: Path, port: int | None = None, client: str = "kicad-plugin"
         port = sock.getsockname()[1]
     url = f"http://127.0.0.1:{port}/mcp"
     server = build_server(root, client)
+    from musubi.window.hub import Hub
+    from musubi.window.routes import add_routes
+
+    hub = Hub(root, url)
+    ui = add_routes(server, hub, port)
     identity = {"project": str(Path(root).resolve()), "pid": os.getpid(), "url": url,
-                "version": __version__}  # fmt: skip
+                "ui": ui, "version": __version__}  # fmt: skip
+    hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
 
     @server.custom_route("/musubi", methods=["GET"], include_in_schema=False)
     async def whoami(request):  # starlette passes the request
+        if request.headers.get("host") not in hosts:  # no DNS-rebinding reads of the token
+            return JSONResponse({"error": "forbidden"}, status_code=403)
         return JSONResponse(identity)
 
     info = Session(root).store.dir / "server.json"
-    info.write_text(json.dumps({"url": url, "pid": os.getpid()}), encoding="utf-8")
+    info.write_text(json.dumps({"url": url, "ui": ui, "pid": os.getpid()}), encoding="utf-8")
     try:
         server.run("streamable-http", host="127.0.0.1", port=port)
     finally:
+        hub.close()
         info.unlink(missing_ok=True)

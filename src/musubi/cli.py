@@ -4,7 +4,9 @@
     musubi outline PROJECT                  the design, its problems and next step
     musubi chat PROJECT                     talk to the built-in agent
     musubi mcp PROJECT                      MCP server on stdio (Claude Code, Claude Desktop)
-    musubi serve PROJECT [--port N]         MCP server over HTTP on 127.0.0.1:47263
+    musubi serve PROJECT [--port N]         MCP server over HTTP on 127.0.0.1:47263, with
+                                            the agent window's page at /ui
+    musubi window --url URL                 open the agent window
     musubi submit PROJECT FILE.json         apply commands as the user
     musubi generate PROJECT schematic|pcb   write KiCad files
     musubi place | route | erc | drc PROJECT
@@ -110,7 +112,16 @@ def main(argv: list[str] | None = None) -> None:
     cmd("proposals", "changes waiting for you")
     cmd("accept", "accept a proposal").add_argument("id")
     cmd("reject", "reject a proposal").add_argument("id")
+    w = sub.add_parser("window", help="open the agent window of a running server")
+    w.add_argument("--url", required=True, help="the page's address (from musubi/server.json)")
+    w.add_argument("--title", default="Musubi")
+    w.add_argument("--icon", help="a PNG for the window and taskbar")
     args = p.parse_args(argv)
+    if args.cmd == "window":
+        from musubi.window.app import open_window
+
+        open_window(args.url, args.title, args.icon)
+        return
     root: Path = args.project
 
     from musubi import pipeline

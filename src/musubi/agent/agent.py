@@ -51,14 +51,22 @@ class Agent:
                       for t in asyncio.run(self.server.list_tools())]  # fmt: skip
         self.tokens = {"input": 0, "output": 0}
 
-    def ask(self, text: str, on_event: Callable[[Event], None] | None = None) -> str:
+    def ask(self, text: str, on_event: Callable[[Event], None] | None = None,
+            should_stop: Callable[[], bool] | None = None) -> str:  # fmt: skip
+        """Work on a request until the model ends its turn. `should_stop` is checked
+        before each request to the model, so a stop takes effect after the current step."""
         emit = on_event or (lambda e: None)
+        stop = should_stop or (lambda: False)
         self.provider.add_user(text)
         answer = ""
         for _ in range(self.max_rounds):
+            if stop():
+                emit(Event("usage", data=dict(self.tokens)))
+                return answer
             reply = self.provider.step(self.system, self.tools)
             self.tokens["input"] += reply.input_tokens
             self.tokens["output"] += reply.output_tokens
+            self.tokens["requests"] = self.tokens.get("requests", 0) + 1
             if reply.text:
                 answer = reply.text
                 emit(Event("text", reply.text))
